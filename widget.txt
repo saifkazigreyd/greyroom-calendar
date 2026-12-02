@@ -5,9 +5,10 @@
 const DATA_URL = "https://script.google.com/macros/s/AKfycbxAOlQpMNdoIRDxqF19IEAb02tTsIrXhxlQ_6Bf85o2S_U0IZoTylkCGEGgwSDtTGlNTA/exec?format=json";
 const OPEN_URL = "https://saifkazigreyd.github.io/greyroom-calendar/";
 
+// Theme: Forest
 const C = {
-  bg: new Color("#000000"), ink: new Color("#F2F2F0"), mute: new Color("#9A9B9F"),
-  free: new Color("#12B76A"), ab: new Color("#E8364F"), bk: new Color("#4D82F0"), bl: new Color("#8A8D93"),
+  bg: new Color("#0E2A1F"), ink: new Color("#ECF5EF"), mute: new Color("#8FB3A0"),
+  free: new Color("#7CE0A3"), ab: new Color("#FF8A80"), bk: new Color("#8FB4FF"), bl: new Color("#4E6E60"),
 };
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const day = s => s ? (parseInt(s.slice(6, 8), 10) + " " + MONTHS[parseInt(s.slice(4, 6), 10) - 1]) : "";
