@@ -1,0 +1,124 @@
+// Greyroom Calendar widget for Scriptable (iPhone).
+// Shows which Greyroom apartments and rooms are free today. Tap it to open the full calendar.
+// Works in small, medium and large home-screen widgets.
+
+const DATA_URL = "https://script.google.com/macros/s/AKfycbxAOlQpMNdoIRDxqF19IEAb02tTsIrXhxlQ_6Bf85o2S_U0IZoTylkCGEGgwSDtTGlNTA/exec?format=json";
+const OPEN_URL = "https://saifkazigreyd.github.io/greyroom-calendar/";
+
+const C = {
+  bg: new Color("#000000"), ink: new Color("#F2F2F0"), mute: new Color("#9A9B9F"),
+  free: new Color("#12B76A"), ab: new Color("#E8364F"), bk: new Color("#4D82F0"), bl: new Color("#8A8D93"),
+};
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const day = s => s ? (parseInt(s.slice(6, 8), 10) + " " + MONTHS[parseInt(s.slice(4, 6), 10) - 1]) : "";
+const short = n => n.replace(/^The /, "");
+
+// Load today's data; fall back to the last copy if the phone is offline.
+const fm = FileManager.local();
+const cachePath = fm.joinPath(fm.documentsDirectory(), "greyroom-widget.json");
+let data = null, stale = false;
+try {
+  data = await new Request(DATA_URL).loadJSON();
+  if (!data || !data.units) throw new Error("no data");
+  fm.writeString(cachePath, JSON.stringify(data));
+} catch (e) {
+  if (fm.fileExists(cachePath)) { data = JSON.parse(fm.readString(cachePath)); stale = true; }
+}
+
+const family = config.widgetFamily || "large";
+const w = new ListWidget();
+w.backgroundColor = C.bg;
+w.url = OPEN_URL;
+w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+w.setPadding(14, 16, 14, 16);
+
+function text(stack, s, size, color, bold) {
+  const t = stack.addText(s);
+  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  t.textColor = color; t.lineLimit = 1; t.minimumScaleFactor = 0.7;
+  return t;
+}
+function dot(stack, color) {
+  const d = stack.addText("●"); d.font = Font.systemFont(9); d.textColor = color;
+}
+function syncLine(stack) {
+  let s = "";
+  if (data && data.fetched) {
+    const f = data.fetched; // 20261202T102154Z
+    const t = new Date(Date.UTC(+f.slice(0,4), +f.slice(4,6)-1, +f.slice(6,8), +f.slice(9,11), +f.slice(11,13)));
+    const df = new DateFormatter(); df.dateFormat = "h:mm a";
+    s = "Synced " + df.string(t);
+  }
+  if (stale) s += (s ? " · " : "") + "offline";
+  text(stack, s, 10, C.mute);
+}
+
+if (!data) {
+  text(w, "Greyroom", 14, C.ink, true);
+  w.addSpacer(6);
+  text(w, "Couldn't load availability. Check your connection.", 12, C.mute);
+} else {
+  const units = data.units;
+  const free = units.filter(u => u.free), busy = units.filter(u => !u.free);
+  const colorOf = u => u.free ? C.free : (C[u.kind] || C.bl);
+
+  if (family === "small") {
+    text(w, "Greyroom today", 12, C.mute, true);
+    w.addSpacer(4);
+    const row = w.addStack(); row.bottomAlignContent();
+    text(row, String(free.length), 40, C.free, true);
+    row.addSpacer(4);
+    text(row, "of " + units.length + " free", 14, C.ink);
+    w.addSpacer(6);
+    const ap = free.filter(u => u.type === "Apartment").length, rm = free.length - ap;
+    text(w, ap + " apartment" + (ap === 1 ? "" : "s") + " · " + rm + " room" + (rm === 1 ? "" : "s"), 11, C.mute);
+    w.addSpacer();
+    syncLine(w);
+  } else if (family === "medium") {
+    const top = w.addStack(); top.centerAlignContent();
+    text(top, "Greyroom today", 14, C.ink, true);
+    top.addSpacer();
+    text(top, free.length + "/" + units.length + " free", 13, C.free, true);
+    w.addSpacer(8);
+    const cols = w.addStack();
+    const col = (title, list, color) => {
+      const s = cols.addStack(); s.layoutVertically();
+      text(s, title, 11, color, true);
+      s.addSpacer(3);
+      list.slice(0, 5).forEach(u => { const r = s.addStack(); r.centerAlignContent(); dot(r, colorOf(u)); r.addSpacer(4); text(r, short(u.name), 12, C.ink); });
+      if (list.length > 5) text(s, "+" + (list.length - 5) + " more", 11, C.mute);
+      if (!list.length) text(s, "None", 12, C.mute);
+    };
+    col("Available", free, C.free);
+    cols.addSpacer();
+    col("Reserved", busy, C.mute);
+    w.addSpacer();
+    syncLine(w);
+  } else {
+    const top = w.addStack(); top.centerAlignContent();
+    text(top, "Greyroom today", 17, C.ink, true);
+    top.addSpacer();
+    text(top, free.length + " of " + units.length + " free", 14, C.free, true);
+    w.addSpacer(10);
+    ["Apartment", "Room"].forEach((type, gi) => {
+      if (gi) w.addSpacer(8);
+      text(w, type === "Room" ? "ROOMS" : "APARTMENTS", 10, C.mute, true);
+      w.addSpacer(4);
+      units.filter(u => u.type === type).forEach(u => {
+        const r = w.addStack(); r.centerAlignContent();
+        dot(r, colorOf(u)); r.addSpacer(6);
+        text(r, short(u.name), 14, u.free ? C.ink : C.mute, u.free);
+        r.addSpacer();
+        const right = u.free ? (u.until ? "Free till " + day(u.until) : "Free") : u.status + (u.until ? " · till " + day(u.until) : "");
+        text(r, right, 12, u.free ? C.free : C.mute);
+        w.addSpacer(5);
+      });
+    });
+    w.addSpacer();
+    syncLine(w);
+  }
+}
+
+if (config.runsInWidget) Script.setWidget(w);
+else await w.presentLarge();
+Script.complete();
